@@ -1,60 +1,64 @@
 # devops-lab
-Documentation technique des procédures devops de mes projets
 
-## Architecture cible
+Documentation technique et automatisation des procédures DevOps (infrastructure, déploiement et exploitation).
 
+## Architecture actuelle
+
+La VM Hetzner héberge les services socles (Docker, PostgreSQL avec `pgvector` et Apache Airflow) ainsi que deux applications connectées via le réseau Docker `app-network`, exposées en HTTPS via Cloudflare Tunnel (`cloudflared`). 
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│                        HETZNER CLOUD VM                                 │
+│  (Ubuntu LTS / SSH / UFW / Cloudflare Tunnel -> *.johnnyplaton.com)     │
+│                                                                         │
+│  ┌───────────────────────────────────────────────────────────────────┐  │
+│  │                     DOCKER NETWORK (app-network)                  │  │
+│  │                                                                   │  │
+│  │   ┌───────────────────────────┐    ┌──────────────────────────┐   │  │
+│  │   │ PostgreSQL + pgvector     │◄───┤ Apache Airflow           │   │  │
+│  │   │ (Base partagée)           │    │ (Orchestration / DAGs)   │   │  │
+│  │   └─────────────┬─────────────┘    └──────────────────────────┘   │  │
+│  │                 │                                                 │  │
+│  │       ┌─────────┴─────────┐                                       │  │
+│  │       ▼                   ▼                                       │  │
+│  │  ┌─────────┐         ┌─────────┐                                  │  │
+│  │  │  App 1  │         │  App 2  │  (ex: DriveLocal)                │  │
+│  │  └─────────┘         └─────────┘                                  │  │
+│  └───────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                      HETZNER CLOUD INSTANCE                     │
-│  (Ubuntu 24.04 LTS / IP Publique / Docker + Docker Compose)     │
-│                                                                 │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │                    DOCKER NETWORK (internal)              │  │
-│  │                                                           │  │
-│  │   ┌──────────────────┐          ┌──────────────────────┐  │  │
-│  │   │  PostgreSQL 16   │◄─────────┤ Apache Airflow       │  │  │
-│  │   │  (Base partagée) │          │ (Webserver/Scheduler)│  │  │
-│  │   └────────┬─────────┘          └──────────────────────┘  │  │
-│  │            │                                              │  │
-│  │            ├────────────────────┬─────────────────────┐   │  │
-│  │            ▼                    ▼                     ▼   │  │
-│  │   ┌──────────────────┐ ┌──────────────────┐ ┌───────────┐ │  │
-│  │   │  App 1 (Render)  │ │  App 2 (Render)  │ │  App 3 ...│ │  │
-│  │   └──────────────────┘ └──────────────────┘ └───────────┘ │  │
-│  └───────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
-```
 
-## Structure du repo
+## Gestion via Ansible
 
-```
+L'ensemble de la configuration et du déploiement des composants sur la VM est désormais centralisé dans le dossier `ansible/` (rôles, playbooks et variables) afin de garantir la reproductibilité et d'éviter de maintenir des procédures manuelles obsolètes :
+
+* **Socle Docker (`roles/docker`) :** installation et configuration de Docker et du réseau `app-network`.
+* **Base de données (`roles/postgres`) :** déploiement et configuration de PostgreSQL (avec `pgvector`), gestion des volumes persistants et des bases/utilisateurs partagés.
+* **Orchestration (`roles/airflow`) :** déploiement d'Apache Airflow connecté à la base PostgreSQL partagée.
+* **Applications (`roles/apps/...`) :** déploiement et configuration des deux applications hébergées sur la VM (les détails précis sont à consulter directement dans les rôles et tâches Ansible, qui seront complétés au fil des évolutions).
+
+> **Note :** Pour le détail exact de la configuration et des paramètres, se référer directement au dossier `ansible/`.
+
+## Structure du dépôt
+
+```text
 devops-lab/
-└── ansible/
-    ├── inventory/
-    │   └── hosts.yaml
-    ├── roles/
-    │   ├── docker/
-    │   │   └── tasks/
-    │   │       └── main.yaml
-    │   ├── postgres/
-    │   │   ├── tasks/
-    │   │   │   └── main.yaml
-    │   │   ├── templates/
-    │   │   │   └── docker-compose.yaml.j2
-    │   │   └── vars/
-    │   │       └── main.yaml
-    │   └── airflow/
-    │       ├── tasks/
-    │       │   └── main.yaml
-    │       ├── templates/
-    │       │   └── docker-compose.yaml.j2
-    │       └── vars/
-    │           └── main.yaml
-    └── site.yaml
+├── ansible/
+│   ├── inventory/
+│   │   └── hosts.yaml
+│   ├── roles/
+│   │   ├── docker/
+│   │   ├── postgres/
+│   │   ├── airflow/
+│   │   └── apps/
+│   └── site.yaml
+├── docs/
+│   └── 01-provisioning-vm.md     # Création de la VM, SSH, pare-feu (UFW) et sécurité
+└── README.md
 ```
 
-- /docs/01-provisioning-vm.md : Guide de création de la VM, configuration SSH, pare-feu (UFW), durcissement de sécurité.
-- /docs/02-architecture-docker-postgres.md : Mise en place du réseau Docker interne et du conteneur PostgreSQL mutualisé (gestion des volumes persistant, variables d'environnement).
-- /docs/03-airflow-deployment.md : Installation d'Airflow (avec l'approche CeleryExecutor ou LocalExecutor), connexion au Postgres partagé, et configuration des DAGs.
-- /ansible : Scripts Ansible pour automatiser les déploiements
+## Documentation 
 
+* `docs/01_provisioning_vm.md` : création de la VM Hetzner, configuration SSH, pare-feu (UFW) et durcissement initial. Les procédures liées à Docker, PostgreSQL et Airflow sont désormais portées par `ansible/`.
+
+* `docs/02_cloudflare_tunnel.md` : Description routage via clouflare.
