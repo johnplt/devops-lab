@@ -1,0 +1,25 @@
+---
+drivelocal_project_dir: /opt/drivelocal
+drivelocal_docker_network: app-network
+
+# Base PostgreSQL partagée (pgvector)
+drivelocal_postgres_container: "{{ conteneur_name }}"
+drivelocal_postgres_admin_user: postgres
+drivelocal_db_name: "{{ drivelocal_db_name }}"
+drivelocal_db_user: "{{ drivelocal_db_user }}"
+drivelocal_db_password: "{{ drivelocal_db_password }}" # À passer via vault / extra-vars
+
+# Conteneurs, images et archives locales générées depuis le poste local
+drivelocal_api_container: drivelocal-api
+drivelocal_api_image: drivelocal-api:latest
+drivelocal_api_archive: /tmp/drivelocal-api.tar.gz
+drivelocal_api_port: 8000
+
+drivelocal_ui_container: drivelocal-ui
+drivelocal_ui_image: drivelocal-ui:latest
+drivelocal_ui_archive: /tmp/drivelocal-ui.tar.gz
+drivelocal_ui_port: 8502
+
+# Variables applicatives
+drivelocal_hf_token: "{{hf_token}}" # À passer via vault / extra-vars
+drivelocal_api_internal_url: "http://{{ drivelocal_api_container }}:{{ drivelocal_api_port }}"

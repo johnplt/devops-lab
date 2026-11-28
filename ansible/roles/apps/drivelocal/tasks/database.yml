@@ -1,0 +1,54 @@
+---
+- name: Vérifier si le rôle PostgreSQL {{ drivelocal_db_user }} existe
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_postgres_container }}
+    psql -U {{ drivelocal_postgres_admin_user }} -tAc
+    "SELECT 1 FROM pg_roles WHERE rolname='{{ drivelocal_db_user }}';"
+  register: db_role_check
+  changed_when: false
+
+- name: Créer le rôle PostgreSQL {{ drivelocal_db_user }}
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_postgres_container }}
+    psql -U {{ drivelocal_postgres_admin_user }} -c
+    "CREATE USER {{ drivelocal_db_user }} WITH PASSWORD '{{ drivelocal_db_password }}';"
+  when: db_role_check.stdout.strip() != "1"
+
+- name: Vérifier si la base {{ drivelocal_db_name }} existe
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_postgres_container }}
+    psql -U {{ drivelocal_postgres_admin_user }} -tAc
+    "SELECT 1 FROM pg_database WHERE datname='{{ drivelocal_db_name }}';"
+  register: db_exists_check
+  changed_when: false
+
+- name: Créer la base {{ drivelocal_db_name }}
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_postgres_container }}
+    psql -U {{ drivelocal_postgres_admin_user }} -c
+    "CREATE DATABASE {{ drivelocal_db_name }} OWNER {{ drivelocal_db_user }};"
+  when: db_exists_check.stdout.strip() != "1"
+
+- name: Créer le répertoire {{ drivelocal_project_dir }} sur la VM
+  ansible.builtin.file:
+    path: "{{ drivelocal_project_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copier init-db.sql sur la VM
+  ansible.builtin.copy:
+    src: init-db.sql
+    dest: "{{ drivelocal_project_dir }}/init-db.sql"
+    mode: "0644"
+
+- name: Activer l'extension pgvector dans {{ drivelocal_db_name }}
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_postgres_container }}
+    psql -U postgres -d {{ drivelocal_db_name }}
+    -c "CREATE EXTENSION IF NOT EXISTS vector;"
+
+- name: Appliquer le schéma init-db.sql avec {{ drivelocal_db_user }}
+  ansible.builtin.shell: >
+    docker exec -i {{ drivelocal_postgres_container }}
+    psql -v ON_ERROR_STOP=1 -U {{ drivelocal_db_user }} -d {{ drivelocal_db_name }}
+    < {{ drivelocal_project_dir }}/init-db.sql

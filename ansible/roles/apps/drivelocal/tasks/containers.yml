@@ -1,0 +1,77 @@
+---
+- name: Créer le répertoire du projet DriveLocal
+  ansible.builtin.file:
+    path: "{{ drivelocal_project_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Déployer le fichier d'environnement .env
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ drivelocal_project_dir }}/.env"
+    mode: "0600"
+
+- name: Vérifier que le réseau Docker {{ drivelocal_docker_network }} existe
+  ansible.builtin.command: "docker network inspect {{ drivelocal_docker_network }}"
+  register: docker_net_check
+  failed_when: false
+  changed_when: false
+
+- name: Créer le réseau Docker {{ drivelocal_docker_network }} si absent
+  ansible.builtin.command: "docker network create {{ drivelocal_docker_network }}"
+  when: docker_net_check.rc != 0
+
+- name: Transférer l'archive de l'image API sur la VM
+  ansible.builtin.copy:
+    src: "{{ drivelocal_api_archive }}"
+    dest: "{{ drivelocal_api_archive }}"
+    mode: "0644"
+  register: api_archive_copy
+
+- name: Charger l'image API dans Docker sur la VM
+  ansible.builtin.command: "docker load -i {{ drivelocal_api_archive }}"
+  when: api_archive_copy.changed
+
+- name: Transférer l'archive de l'image UI sur la VM
+  ansible.builtin.copy:
+    src: "{{ drivelocal_ui_archive }}"
+    dest: "{{ drivelocal_ui_archive }}"
+    mode: "0644"
+  register: ui_archive_copy
+
+- name: Charger l'image UI dans Docker sur la VM
+  ansible.builtin.command: "docker load -i {{ drivelocal_ui_archive }}"
+  when: ui_archive_copy.changed
+
+- name: Démarrer le conteneur API DriveLocal
+  community.docker.docker_container:
+    name: "{{ drivelocal_api_container }}"
+    image: "{{ drivelocal_api_image }}"
+    pull: never
+    state: started
+    restart_policy: unless-stopped
+    env_file: "{{ drivelocal_project_dir }}/.env"
+    networks:
+      - name: "{{ drivelocal_docker_network }}"
+    ports:
+      - "{{ drivelocal_api_port }}:8000"
+
+- name: Démarrer le conteneur UI DriveLocal
+  community.docker.docker_container:
+    name: "{{ drivelocal_ui_container }}"
+    image: "{{ drivelocal_ui_image }}"
+    pull: never
+    state: started
+    restart_policy: unless-stopped
+    env_file: "{{ drivelocal_project_dir }}/.env"
+    networks:
+      - name: "{{ drivelocal_docker_network }}"
+    ports:
+      - "{{ drivelocal_ui_port }}:8501"
+
+- name: Exécuter le seed initial (idempotent) via le conteneur API
+  ansible.builtin.shell: >
+    docker exec {{ drivelocal_api_container }}
+    uv run --no-sync python app/seed.py
+  register: seed_output
+  changed_when: "'Base de données initialisée avec succès' in seed_output.stdout"

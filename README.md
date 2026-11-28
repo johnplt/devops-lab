@@ -55,6 +55,6 @@ devops-lab/
 
 - /docs/01-provisioning-vm.md : Guide de création de la VM, configuration SSH, pare-feu (UFW), durcissement de sécurité.
 - /docs/02-architecture-docker-postgres.md : Mise en place du réseau Docker interne et du conteneur PostgreSQL mutualisé (gestion des volumes persistant, variables d'environnement).
-- /docs/03-airflow-deployment.md : Installation d'Airflow (avec l'approche CeleryExecutor ou LocalExecutor selon ton besoin), connexion au Postgres partagé, et configuration des DAGs.
+- /docs/03-airflow-deployment.md : Installation d'Airflow (avec l'approche CeleryExecutor ou LocalExecutor), connexion au Postgres partagé, et configuration des DAGs.
 - /ansible : Scripts Ansible pour automatiser les déploiements
 

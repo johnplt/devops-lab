@@ -13,3 +13,6 @@
     - role: apps/cinemind
       become: false
       tags: cinemind
+    - role: apps/drivelocal
+      become: true
+      tags: drivelocal
